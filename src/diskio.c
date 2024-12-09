@@ -1,23 +1,33 @@
-/* Low-level disk operations required by the FAT driver */
+/* Low-level disk operations required by the FAT driver                  */
 
-#include <fcntl.h>
+#include <config.h>
 
-#include "diskio.h"
+#include "ff.h"			/* Obtains integer types */
+#include "diskio.h"		/* Declarations of disk functions */
 
 static volume_container *volume_containers[8];
 
-/* Associate a volume_container structure with a drive number so that it can
-be addressed by the FAT driver */
-int disk_map(BYTE drive_number, volume_container *vol)
+/*-----------------------------------------------------------------------*/
+/* Associate a volume_container structure with a drive number so that it */
+/* can be addressed by the FAT driver                                    */
+/*-----------------------------------------------------------------------*/
+
+DSTATUS disk_map (
+	BYTE drive_number,
+	volume_container *vol
+)
 {
 	volume_containers[drive_number] = vol;
-	return 0;
+	return 0; /* status = success */
 }
 
 /*-----------------------------------------------------------------------*/
-/* Initialize a Drive                                                    */
+/* Get Drive Status                                                      */
+/*-----------------------------------------------------------------------*/
 
-DSTATUS disk_initialize (BYTE drv)
+DSTATUS disk_status (
+	BYTE pdrv		/* Physical drive nmuber to identify the drive */
+)
 {
 	return 0; /* status = success */
 }
@@ -25,10 +35,11 @@ DSTATUS disk_initialize (BYTE drv)
 
 
 /*-----------------------------------------------------------------------*/
-/* Return Disk Status                                                    */
+/* Inidialize a Drive                                                    */
+/*-----------------------------------------------------------------------*/
 
-DSTATUS disk_status (
-	BYTE drv		/* Physical drive nmuber (0..) */
+DSTATUS disk_initialize (
+	BYTE pdrv				/* Physical drive nmuber to identify the drive */
 )
 {
 	return 0; /* status = success */
@@ -38,24 +49,25 @@ DSTATUS disk_status (
 
 /*-----------------------------------------------------------------------*/
 /* Read Sector(s)                                                        */
+/*-----------------------------------------------------------------------*/
 
 DRESULT disk_read (
-	BYTE drv,		/* Physical drive nmuber (0..) */
+	BYTE pdrv,		/* Physical drive nmuber to identify the drive */
 	BYTE *buff,		/* Data buffer to store read data */
-	DWORD sector,	/* Sector address (LBA) */
-	BYTE count		/* Number of sectors to read (1..255) */
+	LBA_t sector,	/* Start sector in LBA */
+	UINT count		/* Number of sectors to read */
 )
 {
 	volume_container *vol;
 	size_t size_requested;
-	size_t result;
-	
-	vol = volume_containers[drv];
-	size_requested = count * vol->bytes_per_sector;
-	
-	result = vol->read(vol, sector * vol->bytes_per_sector, (void *)buff,
+	ssize_t result;
+
+	vol = volume_containers[pdrv];
+	size_requested = (size_t)count * vol->bytes_per_sector;
+
+	result = vol->read(vol, (size_t)sector * vol->bytes_per_sector, (void *)buff,
 		size_requested);
-	
+
 	if (result == size_requested) {
 		return RES_OK;
 	} else {
@@ -67,53 +79,56 @@ DRESULT disk_read (
 
 /*-----------------------------------------------------------------------*/
 /* Write Sector(s)                                                       */
+/*-----------------------------------------------------------------------*/
 
-#if _READONLY == 0
+#if FF_FS_READONLY == 0
+
 DRESULT disk_write (
-	BYTE drv,			/* Physical drive nmuber (0..) */
+	BYTE pdrv,			/* Physical drive nmuber to identify the drive */
 	const BYTE *buff,	/* Data to be written */
-	DWORD sector,		/* Sector address (LBA) */
-	BYTE count			/* Number of sectors to write (1..255) */
+	LBA_t sector,		/* Start sector in LBA */
+	UINT count			/* Number of sectors to write */
 )
 {
 	volume_container *vol;
 	size_t size_requested;
-	size_t result;
-	
-	vol = volume_containers[drv];
-	size_requested = count * vol->bytes_per_sector;
-	
-	result = vol->write(vol, sector * vol->bytes_per_sector, (void *)buff,
+	ssize_t result;
+
+	vol = volume_containers[pdrv];
+	size_requested = (size_t)count * vol->bytes_per_sector;
+
+	result = vol->write(vol, (size_t)sector * vol->bytes_per_sector, (void *)buff,
 		size_requested);
-	
+
 	if (result == size_requested) {
 		return RES_OK;
 	} else {
 		return RES_PARERR;
 	}
 }
-#endif /* _READONLY */
 
+#endif
 
 
 /*-----------------------------------------------------------------------*/
 /* Miscellaneous Functions                                               */
+/*-----------------------------------------------------------------------*/
 
 DRESULT disk_ioctl (
-	BYTE drv,		/* Physical drive nmuber (0..) */
-	BYTE ctrl,		/* Control code */
+	BYTE pdrv,		/* Physical drive nmuber (0..) */
+	BYTE cmd,		/* Control code */
 	void *buff		/* Buffer to send/receive control data */
 )
 {
-	switch (ctrl) {
+	switch (cmd) {
 		case CTRL_SYNC:
 			/* syncing happens automatically on write */
 			return RES_OK;
 		case GET_SECTOR_SIZE:
-			*((WORD *)buff) = volume_containers[drv]->bytes_per_sector;
+			*((WORD *)buff) = volume_containers[pdrv]->bytes_per_sector;
 			return RES_OK;
 		case GET_SECTOR_COUNT:
-			*((DWORD *)buff) = volume_containers[drv]->sector_count;
+			*((DWORD *)buff) = volume_containers[pdrv]->sector_count;
 			return RES_OK;
 		case GET_BLOCK_SIZE:
 			*((DWORD *)buff) = 1;
